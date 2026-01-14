@@ -1,0 +1,296 @@
+library(shiny)
+library(shinydashboard)
+
+# load helper files
+source("helpers/demographicsGroup1.R")
+source("helpers/screening_behavioral.R")
+source("helpers/technical_attention.R")
+source("helpers/post_experiment.R")
+source("experiments/taskInstructions.R")
+source("experiments/baseline.R")
+source("experiments/1-decoyno.R")
+source("experiments/1-decoyyes.R")
+source("experiments/2-middle.R")
+source("experiments/3-Scarcity1.R")
+source("experiments/3-Scarcity2.R")
+
+source("experiments/4-framing-1.R")
+source("experiments/4-framing-2.R")
+
+source("experiments/5-statusquo.R")
+
+source("experiments/6-herdeffect.R")
+
+source("experiments/7-anchoring.R")
+
+ui <- dashboardPage(
+  header = dashboardHeader(disable = TRUE),
+  sidebar = dashboardSidebar(disable = TRUE),
+  body = dashboardBody(
+    tags$head(
+      tags$style(HTML("
+        body, .content-wrapper {
+          background-color: white;
+        }
+        .box {
+          border: none;
+        }
+        h3 { text-align: center; }
+      "))
+    ),
+    
+    fluidRow(
+      column(
+        width = 6, offset = 3,
+        
+        h2("Survey", align = "center"),
+        uiOutput("page_ui"),  
+        
+        br(),
+        uiOutput("nav_buttons")
+      )
+    )
+  )
+)
+
+server <- function(input, output, session) {
+  
+  # page state
+  # 0 = disclaimer
+  # 1 = demographics
+  # 2 = screening
+  page <- reactiveVal(0)
+  
+  # modules
+  demo_data   <- demographics_server("demo")
+  screen_data <- screening_server("screen")
+  tech_data   <- technical_server("tech")
+  post_data <- post_server("post")
+  task_data <- reactiveValues(action = NULL, timestamp = NULL)
+  main_data <- reactiveValues(
+    action = NA,
+    timestamp = NA,
+    reaction_time = NA,
+    auto_next = FALSE,
+    answered = FALSE
+  )
+  
+  main_data1 <- reactiveValues(action = NULL, timestamp = NULL)
+  main_data2 <- reactiveValues(action = NULL, timestamp = NULL)
+  main_data3 <- reactiveValues(action = NULL, timestamp = NULL)
+  taskExperiment_server("taskExp1", main_data = task_data)
+  decoyNo_server("decoy1", main_data1)
+  decoyYes_server("decoy2", main_data2)
+  middle_server("middle", main_data3)
+  
+  Scarcity1_server("scarcity1", main_data)
+  scarce2_server("scarcity2", main_data)
+  
+  
+  framing_server_1("framing1", main_data)
+  framing_server_2("framing2", main_data)
+  
+  statusquo_server("statusquo", main_data)
+  
+  herd_server("herd", main_data)
+  
+  anchor_server("anchor", main_data)
+  # dynamic page UI
+  output$page_ui <- renderUI({
+    
+    if (page() == 0) {
+      
+      tagList(
+        h3("Participant Information", align = "center"),
+        
+        p("This is an experimental research study and will take approximately 10 minutes to complete."),
+        p("Your participation is voluntary and anonymous."),
+        p("Please answer the demographic questions honestly."),
+        p(
+          strong(
+            "There are no correct or incorrect answers in the experimental tasks — we are interested only in your natural responses."
+          )
+        ),
+        p("By clicking “Start”, you confirm that you are at least 18 years old and consent to participate.")
+      )
+      
+    } else if (page() == 1) {
+      
+      demographics_ui("demo")
+      
+    } else if (page() == 2) {
+      
+      screening_ui("screen")
+      
+    }else if (page() == 3) {
+      
+      technical_ui("tech")
+      
+    }else if (page() == 4) {
+      
+      taskInstruction_ui("taskInst")
+      
+    }else if (page() == 5) {
+      taskExperiment_ui("taskExp1")
+    }else if (page() == 6) {
+      statusquo_ui("statusquo")
+    }else if (page() == 7) {
+      decoyNo_ui("decoy1")
+    }else if (page() == 8) {
+      decoyYes_ui("decoy2")
+    }else if (page() == 9) {
+      middle_ui("middle")
+    }else if (page() == 10) {
+      
+      Scarcity1_ui("scarcity1")####
+      
+    }else if (page() == 11) {
+      scarce2_ui("scarcity2") 
+    }else if (page() == 12) {
+      
+      framing_ui_1("framing1")
+      
+    }else if (page() == 13) {
+      framing_ui_2("framing2")
+    }
+    else if (page() == 14) {
+      herd_ui("herd")
+    }
+    else if (page() == 15) {
+      anchor_ui("anchor")
+    }
+    else if (page() == 16) {
+      
+      post_ui("post")
+      
+    }
+  })
+  
+  # navigation buttons
+  output$nav_buttons <- renderUI({
+    
+    if (page() == 0) {
+      actionButton("start", "Start", width = "100%")
+      
+    } else if (page() %in% c(1)) {
+      actionButton("next1", "Next", width = "100%")
+      
+    }else if (page() %in% c(2)) {
+      actionButton("next2", "Next", width = "100%")
+      
+    } else if (page() %in% c(3)) {
+      actionButton("next3", "Next", width = "100%")
+      
+    } else if (page() %in% c(4)) {
+      actionButton("next4", "Next", width = "100%")
+      
+    } else if (page() %in% c(5)) {
+      actionButton("next5", "Next", width = "100%")
+      
+    } else if (page() %in% c(6)) {
+      actionButton("next6", "Next", width = "100%")
+      
+    } else if (page() %in% c(7)) {
+      actionButton("next7", "Next", width = "100%")
+      
+    } else if (page() %in% c(8)) {
+      actionButton("next8", "Next", width = "100%")
+      
+    } else if (page() %in% c(9)) {
+      #actionButton("next9", "Next", width = "100%")
+      
+      actionButton("next9", "Next", width = "100%")
+      
+    } else if (page() %in% c(10)) {
+      main_data$auto_next <- FALSE
+      main_data$answered  <- FALSE
+      
+      actionButton("next10", "Next", width = "100%")
+      
+    } else if (page() %in% c(11)) {
+      actionButton("next11", "Next", width = "100%")}
+    else if (page() %in% c(12)) {
+      actionButton("next12", "Next", width = "100%")
+    }else if (page() %in% c(13)) {
+      actionButton("next13", "Next", width = "100%")
+    }else if (page() %in% c(14)) {
+      actionButton("next14", "Next", width = "100%")
+    }else if (page() %in% c(15)) {
+      actionButton("next15", "Next", width = "100%")
+    }
+      else if (page() == 16) {
+      actionButton("submit", "Submit", width = "100%")
+    }
+  })
+  # navigation logic
+  observeEvent(input$start, { page(1) })
+  observeEvent(input$next1,  { page(2) })
+  observeEvent(input$next2,  { page(3) })
+  observeEvent(input$next3,  { page(4) })
+  observeEvent(input$next4,  { page(5) })
+  observeEvent(input$next5,  { page(6) })
+  observeEvent(input$next6,  { page(7) })
+  observeEvent(input$next7,  { page(8) })
+  observeEvent(input$next8,  { page(9) })
+  observeEvent(input$next9,  { page(10) })
+  observeEvent(input$next10,  { page(11) })
+  observeEvent(input$next11,  { page(12) })
+  observeEvent(input$next12,  { page(13) })
+  observeEvent(input$next13,  { page(14) })
+  observeEvent(input$next14,  { page(15) })
+  observeEvent(input$next15,  { page(16) })
+
+  # ---- AUTO NAVIGATION FROM MODULE ----
+  observeEvent(main_data$auto_next, {
+    if (page() == 10 && main_data$auto_next) {
+      main_data$auto_next <- FALSE
+      page(11)
+    }
+  })
+  
+  observeEvent(input$submit, {
+    
+    response <- c(
+      list(
+        timestamp = Sys.time(),
+        participant_id = session$token,
+        task_action = task_data$action,
+        task_time = as.character(task_data$timestamp),
+        task_action_1 = main_data1$action,
+        task_time_1 = as.character(main_data1$timestamp),
+        task_action_2 = main_data2$action,
+        task_time_2 = as.character(main_data2$timestamp),
+        task_action_2 = main_data3$action,
+        task_time_2 = as.character(main_data3$timestamp)
+      ),
+      demo_data(),
+      screen_data(),
+      tech_data(),
+      post_data()
+      
+    )
+    
+    
+    df <- as.data.frame(response, stringsAsFactors = FALSE)
+    file_path <- "data/responses.csv"
+    
+    if (!file.exists(file_path)) {
+      write.csv(df, file_path, row.names = FALSE)
+    } else {
+      write.table(
+        df,
+        file_path,
+        sep = ",",
+        row.names = FALSE,
+        col.names = FALSE,
+        append = TRUE
+      )
+    }
+    
+    showNotification("Thank you for your participation!", type = "message")
+  })
+}
+
+
+
+shinyApp(ui, server)

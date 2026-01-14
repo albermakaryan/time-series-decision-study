@@ -1,0 +1,13 @@
+name: SurveyTimeSeries
+title: SurveyTimeSeries
+username:
+account: behciysu
+server: shinyapps.io
+hostUrl: https://api.shinyapps.io/v1
+appId: 16356670
+bundleId: 11440050
+url: https://behciysu.shinyapps.io/SurveyTimeSeries/
+when: 1768336616.71394
+lastSyncTime: 1768336616.71397
+asMultiple: FALSE
+asStatic: FALSE
