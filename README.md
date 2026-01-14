@@ -102,7 +102,7 @@ This enables **fine-grained behavioral analysis**.
 
 ## Repository Structure
 
-```text
+```
 ├── app.R
 │   Main Shiny application entry point
 │
