@@ -17,19 +17,147 @@ gs4_auth(token = drive_token())
 # folder_id <- drive_find(n_max = 10, pattern = "BEA1")$id
 
 
-print(drive_ls(path = "BEA1"))
 # sheet_id = drive_ls(path = "BEA1")$id[2]
-sheet_id <- "1Q6hYktPNB_WDyM8lhGHHvjHmLY7-A90r3lpDP3TXRHE"
+sheet_id <- "1iu2pAywyyJ42gNtrFo_eud5UmUyplv-o10aXHErHMsQ"
 # values <- read_sheet(ss = sheet_id)
 
 append_to_google_sheet <- function(df, sheet_id) {
   # Safety: ensure data.frame
   df <- as.data.frame(df, stringsAsFactors = FALSE)
-
+  
   sheet_append(
     ss = sheet_id,
     data = df
   )
+}
+
+# Function to update or create a single row for a participant
+save_participant_row <- function(participant_id, sheet_id, 
+                                 demo_data, screen_data, tech_data, post_data,
+                                 timing_start_end, 
+                                 baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                                 scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                                 statusquo_data, herd_data, anchor_data, middle_ai_data) {
+  
+  # Safely extract reactive data
+  safe_extract <- function(reactive_fn) {
+    tryCatch({
+      result <- reactive_fn()
+      if (is.null(result)) return(list())
+      return(result)
+    }, error = function(e) {
+      return(list())
+    })
+  }
+  
+  # Build the complete data row
+  row_data <- c(
+    list(
+      start_time = as.character(timing_start_end$start_time),
+      end_time = as.character(timing_start_end$end_time),
+      participant_id = as.character(participant_id)
+    ),
+    safe_extract(demo_data),
+    safe_extract(screen_data),
+    safe_extract(tech_data),
+    safe_extract(post_data),
+    list(
+      task_action = ifelse(is.null(baseline_data$action), NA, as.character(baseline_data$action)),
+      task_time = as.character(baseline_data$timestamp),
+      decoyNo_action = as.character(decoyNo_data$action),
+      decoyNo_time = as.character(decoyNo_data$timestamp),
+      decoyYes_action = as.character(decoyYes_data$action),
+      decoyYes_time = as.character(decoyYes_data$timestamp),
+      middle_action = as.character(middle_data$action),
+      middle_time = as.character(middle_data$timestamp),
+      scarce1_action = as.character(scarcity1_data$action),
+      scarce1_time = as.character(scarcity1_data$timestamp),
+      scarce1_reaction_time = as.character(scarcity1_data$reaction_time),
+      scarce2_action = as.character(scarcity2_data$action),
+      scarce2_time = as.character(scarcity2_data$timestamp),
+      frame1_action = as.character(framing1_data$action),
+      frame1_time = as.character(framing1_data$timestamp),
+      frame1_confidence = as.character(framing1_data$confidence),
+      frame2_action = as.character(framing2_data$action),
+      frame2_time = as.character(framing2_data$timestamp),
+      status_action = as.character(statusquo_data$action),
+      status_time = as.character(statusquo_data$timestamp),
+      herd_action = as.character(herd_data$action),
+      herd_time = as.character(herd_data$timestamp),
+      herd_confidence = as.character(herd_data$confidence),
+      anchor_action = as.character(anchor_data$action),
+      anchor_time = as.character(anchor_data$timestamp),
+      middle_ai_action = as.character(middle_ai_data$action),
+      middle_ai_time = as.character(middle_ai_data$timestamp),
+      middle_ai_chat = as.character(middle_ai_data$ai_chat_json)
+    )
+  )
+  
+  # Convert NULL to NA
+  row_data <- lapply(row_data, function(v) {
+    if (is.null(v) || length(v) == 0) return(NA_character_)
+    if (length(v) > 1) return(paste(as.character(v), collapse = "; "))
+    return(as.character(v))
+  })
+  
+  # Create data frame
+  df <- as.data.frame(row_data, stringsAsFactors = FALSE)
+  
+  # Try to read existing sheet
+  existing_data <- tryCatch({
+    read_sheet(ss = sheet_id, sheet = "Sheet1")
+  }, error = function(e) {
+    NULL
+  })
+  
+  # If sheet is empty or doesn't exist, write the first row
+  if (is.null(existing_data) || nrow(existing_data) == 0) {
+    print(paste("Creating first row for participant:", participant_id))
+    sheet_write(df, ss = sheet_id, sheet = "Sheet1")
+    return(invisible(NULL))
+  }
+  
+  # Find this participant's row
+  participant_row <- which(existing_data$participant_id == participant_id)
+  
+  if (length(participant_row) == 0) {
+    # New participant - append row
+    print(paste("Adding new participant:", participant_id))
+    
+    # Match columns to existing sheet
+    for (col in names(existing_data)) {
+      if (!col %in% names(df)) {
+        df[[col]] <- NA_character_
+      }
+    }
+    df <- df[, names(existing_data), drop = FALSE]
+    
+    sheet_append(ss = sheet_id, sheet = "Sheet1", data = df)
+  } else {
+    # Update existing participant's row
+    row_num <- participant_row[1] + 1  # +1 for header
+    print(paste("Updating existing participant at row:", row_num))
+    
+    # Match columns to existing sheet
+    for (col in names(existing_data)) {
+      if (!col %in% names(df)) {
+        df[[col]] <- NA_character_
+      }
+    }
+    df <- df[, names(existing_data), drop = FALSE]
+    
+    # Update the specific row
+    range_write(
+      ss = sheet_id,
+      sheet = "Sheet1",
+      data = df,
+      range = paste0("A", row_num),
+      col_names = FALSE,
+      reformat = FALSE
+    )
+  }
+  
+  print("Data saved successfully")
 }
 
 # sheet_write(data_whole, ss = sheet_id, sheet = "Sheet1")
@@ -115,16 +243,16 @@ server <- function(input, output, session) {
   # 2 = screening
   # TBD (I will add here later)
   page <- reactiveVal(0) # current page
-
-
-
+  
+  
+  
   ##################### Start/END ######
   ###############################################
   timing_start_end <- reactiveValues(
     start_time = NULL,
     end_time = NULL
   )
-
+  
   ##################### Simple survey data ######
   ###############################################
   demo_data <- demographics_server("demo")
@@ -138,49 +266,49 @@ server <- function(input, output, session) {
   })
   post_data <- post_server("post")
   ####################################################
-
+  
   baseline_data <- reactiveValues(action = NULL, timestamp = NULL)
-
+  
   decoyNo_data <- reactiveValues(action = NA, timestamp = NA)
   decoyYes_data <- reactiveValues(action = NA, timestamp = NA)
-
+  
   middle_data <- reactiveValues(action = NA, timestamp = NA)
   scarcity1_data <- reactiveValues(action = NA, timestamp = NA, reaction_time = NA, auto_next = NA, stop_exp = NA)
   scarcity2_data <- reactiveValues(action = NA, timestamp = NA)
-
+  
   framing1_data <- reactiveValues(action = NA, timestamp = NA, confidence = NA)
   framing2_data <- reactiveValues(action = NA, timestamp = NA)
-
+  
   statusquo_data <- reactiveValues(action = NA, timestamp = NA)
   herd_data <- reactiveValues(action = NA, timestamp = NA, confidence = NA)
   anchor_data <- reactiveValues(action = NA, timestamp = NA)
   main_data <- reactiveValues(action = NA, timestamp = NA)
-
-
+  
+  
   middle_ai_data <- reactiveValues(action = NA, timestamp = NA, ai_chat_json = NA)
   ####################################################
-
+  
   # call experiment modules
   taskExperiment_server("taskExp1", main_data = baseline_data)
   decoyNo_server("decoy1", decoyNo_data)
   decoyYes_server("decoy2", decoyYes_data)
   middle_server("middle", middle_data)
-
+  
   # Scarcity1_server("scarcity1", scarcity1_data)
   scarce2_server("scarcity2", scarcity2_data)
-
+  
   framing_server_1("framing1", framing1_data)
   framing_server_2("framing2", framing2_data)
-
+  
   statusquo_server("statusquo", statusquo_data)
   herd_server("herd", herd_data)
   anchor_server("anchor", anchor_data)
   ###############################################
-
+  
   middleAI_server("testAI", middle_ai_data)
   framingAI_server_2("frameAI", main_data)
   herdAI_server("herdAI", main_data)
-
+  
   # dynamic page UI
   output$page_ui <- renderUI({
     if (page() == 0) {
@@ -374,36 +502,75 @@ server <- function(input, output, session) {
       )
     }
   })
-
+  
   # navigation logic
   observeEvent(input$start, {
     print(baseline_data$action)
     print(baseline_data$timestamp)
     timing_start_end$start_time <- Sys.time()
+    
+    # Save initial data
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
+    
     page(1)
   })
   observeEvent(input$next1, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(2)
   })
   observeEvent(input$next2, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(3)
   })
   observeEvent(input$next3, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(4)
   })
   observeEvent(input$next4, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(5)
   })
   observeEvent(input$next5, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(6)
   })
   observeEvent(input$next6, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(7)
   })
   observeEvent(input$next7, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(8)
   })
   observeEvent(input$next8, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(9)
   })
   observeEvent(input$next9, {
@@ -411,147 +578,127 @@ server <- function(input, output, session) {
     print(decoyNo_data$timestamp)
     print(decoyYes_data$action)
     print(middle_data$action)
-
-
+    
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(10)
   })
   observeEvent(input$next10, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(11)
-
+    
     # ---- CLICK NEXT TO START EXPERIMENT ----
     Scarcity1_server("scar1", scarcity1_data, start_signal = T)
     scarcity1_data$auto_next <- FALSE
     scarcity1_data$stop_exp <- FALSE
     # print(scarcity1_data$auto_next)
-
+    
     observeEvent(scarcity1_data$auto_next,
-      {
-        # print("scarcity1_data$auto_next")
-        # print(scarcity1_data$auto_next)
-
-        if (isTRUE(scarcity1_data$auto_next)) {
-          showNotification("Auto-advancing to next step", type = "message")
-          print("auto")
-          page(12)
-        }
-      },
-      ignoreInit = TRUE
+                 {
+                   # print("scarcity1_data$auto_next")
+                   # print(scarcity1_data$auto_next)
+                   
+                   if (isTRUE(scarcity1_data$auto_next)) {
+                     showNotification("Auto-advancing to next step", type = "message")
+                     print("auto")
+                     save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                                          timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                                          scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                                          statusquo_data, herd_data, anchor_data, middle_ai_data)
+                     page(12)
+                   }
+                 },
+                 ignoreInit = TRUE
     )
   })
   observeEvent(input$next11, {
     scarcity1_data$stop_exp <- T
     print("notmal")
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(12)
   })
   observeEvent(input$next12, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(13)
   })
   observeEvent(input$next13, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(14)
   })
   observeEvent(input$next14, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(15)
   })
   observeEvent(input$next15, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(16)
   })
   observeEvent(input$next16, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(17)
   })
   observeEvent(input$next17, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(18)
   })
   observeEvent(input$next18, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(19)
   })
   observeEvent(input$next19, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(20)
   })
   observeEvent(input$next20, {
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
     page(21)
   })
   observeEvent(input$submit, {
+    # Record end time and save final state
     timing_start_end$end_time <- Sys.time()
+    
+    # Final save with end_time
+    save_participant_row(session$token, sheet_id, demo_data, screen_data, tech_data, post_data,
+                         timing_start_end, baseline_data, decoyNo_data, decoyYes_data, middle_data,
+                         scarcity1_data, scarcity2_data, framing1_data, framing2_data,
+                         statusquo_data, herd_data, anchor_data, middle_ai_data)
+    
     page(22)
-  })
-
-  observeEvent(input$submit, {
-    response <- c(
-      list(
-        start_time = timing_start_end$start_time,
-        end_time = timing_start_end$end_time,
-        participant_id = session$token
-      ),
-
-      # demo data collection:
-      demo_data(),
-      # screen data collection:
-      screen_data(),
-      tech_data(),
-      post_data(),
-
-      # experiments
-      list(
-        task_action = ifelse(is.null(baseline_data$action), "", baseline_data$action),
-        task_time = as.character(ifelse(is.null(baseline_data$timestamp),
-          "", baseline_data$timestamp
-        )),
-        decoyNo_action = decoyNo_data$action,
-        decoyNo_time = as.character(decoyNo_data$timestamp),
-        decoyYes_action = decoyYes_data$action,
-        decoyYes_time = as.character(decoyYes_data$timestamp),
-        middle_action = middle_data$action,
-        middle_time = as.character(middle_data$timestamp),
-        scarce1_action = scarcity1_data$action,
-        scarce1_time = as.character(scarcity1_data$timestamp),
-        scarce1_reaction_time = scarcity1_data$reaction_time,
-        scarce2_action = scarcity2_data$action,
-        scarce2_time = as.character(scarcity2_data$timestamp),
-        frame1_action = framing1_data$action,
-        frame1_time = as.character(framing1_data$timestamp),
-        frame1_confidence = framing1_data$confidence,
-        status_action = statusquo_data$action,
-        status_time = as.character(statusquo_data$timestamp),
-        herd_action = herd_data$action,
-        herd_time = as.character(herd_data$timestamp),
-        herd_confidence = herd_data$confidence,
-        anchor_action = anchor_data$action,
-        anchor_time = as.character(anchor_data$timestamp),
-        middle_ai_action = middle_ai_data$action,
-        middle_ai_time = as.character(middle_ai_data$timestamp),
-        middle_ai_chat = middle_ai_data$ai_chat_json
-      )
-    )
-
-    print("response")
-    print(response)
-
-    null_to_na <- function(x) {
-      lapply(x, function(v) {
-        if (is.null(v)) NA else v
-      })
-    }
-
-    print(as.data.frame(null_to_na(response), stringsAsFactors = FALSE))
-
-    df <- as.data.frame(null_to_na(response), stringsAsFactors = FALSE)
-    # file_path <- "data/responses.csv"
-
-    append_to_google_sheet(df, sheet_id)
-
-    # if (!file.exists(file_path)) {
-    #  write.csv(df, file_path, row.names = FALSE)
-    # } else {
-    #  write.table(
-    #    df,
-    #    file_path,
-    #    sep = ",",
-    #    row.names = FALSE,
-    #    col.names = FALSE,
-    #    append = TRUE
-    #  )
-    # }
-
     showNotification("Thank you for your participation!", type = "message")
   })
 }
